@@ -59,6 +59,8 @@
   table.data th { background:var(--dark); color:#fff; padding:5px 6px; font-weight:600; }
   table.data td { padding:4px 6px; border:1px solid var(--line); } table.data tbody tr:nth-child(even) { background:var(--soft); }
   table.data tr { break-inside:avoid; } .c { text-align:center; }
+  /* tabel dengan banyak kolom (mis. UTBK) dibuat lebih rapat */
+  table.data.wide { font-size:7pt; } table.data.wide th, table.data.wide td { padding:3px 2px; line-height:1.25; }
   .chart svg { width:100%; height:auto; display:block; margin-top:4px; }
   .catatan { padding:8px 10px; background:var(--soft); border-left:1mm solid var(--teal); font-size:9pt; white-space:pre-wrap; }
   .ttd { display:grid; grid-template-columns:1fr 1fr; margin-top:6mm; text-align:center; font-size:9pt; break-inside:avoid; }
@@ -157,6 +159,20 @@ function parse(html) {
   return R;
 }
 
+/* ---------------- SINGKATAN (hanya untuk grafik) ---------------- */
+const SINGKATAN = [
+  [/penalaran umum/i, 'PU'],
+  [/pemahaman umum/i, 'PPU'],
+  [/bacaan/i, 'PBM'],
+  [/kuantitatif/i, 'PK'],
+  [/literasi.*indonesia.*saintek/i, 'LBI Saintek'],
+  [/literasi.*indonesia.*soshum/i, 'LBI Soshum'],
+  [/literasi.*indonesia/i, 'LBI'],
+  [/literasi.*inggris/i, 'LBE'],
+  [/penalaran matematika/i, 'PM']
+];
+const singkat = s => (SINGKATAN.find(([r]) => r.test(s)) || [null, s])[1];
+
 /* ---------------- GRAFIK (SVG) ---------------- */
 function wrapLabel(s) {
   if (s.length <= 13 || !s.includes(' ')) return [s];
@@ -166,12 +182,14 @@ function wrapLabel(s) {
 }
 function chart({ title, cats, series, max = 100, h = 190, w = 680 }) {
   const all = series.flatMap(s => s.vals).filter(v => v != null);
-  const m = Math.max(0, ...all); if (m > max) max = Math.ceil(m / 10) * 10;
+  const m = Math.max(0, ...all);
+  if (m > max) { const k = m > 100 ? 100 : 10; max = Math.ceil(m / k) * k; }
   const step = max <= 5 ? 1 : max / 5;
-  const multi = series.length > 1, L = 34, Rr = 8, T = title ? 26 : 10;
+  const n = series.length, tegak = n > 2;   // angka ditegakkan bila batang rapat
+  const multi = n > 1, L = 34, Rr = 8, T = (title ? 26 : 10) + (tegak ? 28 : 0);
   const twoLine = cats.some(c => wrapLabel(c).length > 1);
   const B = (twoLine ? 40 : 28) + (multi ? 20 : 0), pw = w - L - Rr, ph = h - T - B, slot = pw / cats.length;
-  const n = series.length, bw = Math.min(slot * .72 / n, 46), fs = n > 2 ? 9 : 11;
+  const bw = Math.min(slot * (tegak ? .82 : .72) / n, 46), fs = 11;
   let s = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(title)}" font-family="Nunito, Segoe UI, Arial, sans-serif">`;
   if (title) s += `<text x="${w/2}" y="14" text-anchor="middle" font-size="12" font-weight="700" fill="${RED}">${esc(title)}</text>`;
   for (let v = 0; v <= max + 1e-9; v += step) {
@@ -184,7 +202,10 @@ function chart({ title, cats, series, max = 100, h = 190, w = 680 }) {
       const v = se.vals[i], x = cx - (bw * n) / 2 + j * bw, bh = v == null ? 0 : ph * v / max, y = T + ph - bh;
       const col = se.colors ? se.colors[i] : se.color;
       if (bh > 0) s += `<rect x="${x}" y="${y}" width="${bw - (n > 1 ? 1.5 : 0)}" height="${bh}" fill="${col}" rx="2"/>`;
-      s += `<text x="${x + bw/2}" y="${y - 4}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${NAVY}">${v == null ? '-' : v}</text>`;
+      const tx = x + bw/2, val = v == null ? '-' : v;
+      s += tegak
+        ? `<text transform="translate(${tx + 2},${y - 3}) rotate(-90)" font-size="8.5" font-weight="700" fill="${NAVY}">${val}</text>`
+        : `<text x="${tx}" y="${y - 4}" text-anchor="middle" font-size="${n > 1 ? 9 : fs}" font-weight="700" fill="${NAVY}">${val}</text>`;
     });
     wrapLabel(c).forEach((ln, k) => s += `<text x="${cx}" y="${T+ph+14+k*12}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#2b2f36">${esc(ln)}</text>`);
   });
@@ -201,7 +222,6 @@ function render(R) {
   const kv = rows => `<table class="kv">${rows.map(([a,b]) => `<tr><td>${esc(a)}</td><td>:</td><td>${esc(b)}</td></tr>`).join('')}</table>`;
   const nama = (R.siswa.find(p => /^nama$/i.test(p[0])) || [])[1] || '';
   const nis = (R.siswa.find(p => /^nis$/i.test(p[0])) || [])[1] || '';
-  const cabang = (R.siswa.find(p => /cabang/i.test(p[0])) || [])[1] || '';
   let h = `<div class="top"><div class="brand">${logoHtml()}<div><h1>${esc(R.judul)}</h1><p>Laporan Progress Belajar Siswa</p></div></div>
            <div class="r"><b>${new Date().getFullYear()}</b></div></div>`;
 
@@ -230,19 +250,20 @@ function render(R) {
     const sm = tipe.map(t => ({ nama: t.nama, ...stats(t.rows.flatMap(r => r.vals)) })).filter(x => x.n);
     h += `<section><h2>Ringkasan Penilaian</h2><table class="data"><thead><tr><th>Tipe Penilaian</th><th class="c">Jumlah Nilai</th><th class="c">Rata-rata</th><th class="c">Tertinggi</th><th class="c">Terendah</th></tr></thead><tbody>` +
       sm.map(x => `<tr><td>${esc(x.nama)}</td><td class="c">${x.n}</td><td class="c">${fmt(x.avg)}</td><td class="c">${x.max}</td><td class="c">${x.min}</td></tr>`).join('') + `</tbody></table>`;
-    if (sm.length > 1) h += `<div class="chart block">${chart({ title:'Grafik Rata-rata Nilai per Tipe Penilaian', cats: sm.map(x => x.nama.replace(/^SMP\s+/i, '').replace(/^Tes Evaluasi\s+/i, 'Eval. ')),
+    if (sm.length > 1) h += `<div class="chart block">${chart({ title:'Grafik Rata-rata Nilai per Tipe Penilaian', cats: sm.map(x => x.nama.replace(/^(SMP|SMA)\s+/i, '').replace(/^Tes Evaluasi\s+/i, 'Eval. ').replace(/^Tes Persiapan\s+/i, '')),
       series:[{ vals: sm.map(x => Math.round(x.avg * 10) / 10), colors: sm.map((_, i) => PALETTE[i % PALETTE.length]) }], h:200 })}</div>`;
     h += `</section><h2>Penilaian Rinci</h2>`;
     tipe.forEach(t => {
       const multiComp = t.comps.length > 1;
       let cfg;
-      if (multiComp) cfg = { cats: t.comps, series: t.rows.map((r, i) => ({ name: shortDate(r.tgl), color: PALETTE[i % PALETTE.length], vals: r.vals })) };
+      if (multiComp) cfg = { cats: t.comps.map(singkat), series: t.rows.map((r, i) => ({ name: shortDate(r.tgl), color: PALETTE[i % PALETTE.length], vals: r.vals })) };
       else cfg = { cats: t.rows.map(r => shortDate(r.tgl)), series: [{ vals: t.rows.map(r => r.vals[0] ?? null), colors: t.rows.map((_, i) => PALETTE[i % PALETTE.length]) }] };
       if (multiComp && t.rows.length === 1) cfg.series[0].colors = t.comps.map((_, i) => PALETTE[i % PALETTE.length]);
-      h += `<div class="block"><h3>${esc(t.nama)}</h3><table class="data"><thead><tr><th class="c" style="width:10mm">No</th><th>Dilaporkan Pada</th>` +
+      const ket = multiComp ? t.comps.filter(c => singkat(c) !== c).map(c => `<b>${singkat(c)}</b> = ${esc(c)}`).join(' • ') : '';
+      h += `<div class="block"><h3>${esc(t.nama)}</h3><table class="data${t.comps.length > 5 ? ' wide' : ''}"><thead><tr><th class="c" style="width:7mm">No</th><th>Dilaporkan Pada</th>` +
         (t.comps.length ? t.comps.map(c => `<th class="c">${esc(c)}</th>`).join('') : '<th class="c">Nilai</th>') + `</tr></thead><tbody>` +
         t.rows.map((r, i) => `<tr><td class="c">${i+1}</td><td>${esc(r.tgl)}</td>${r.raw.map(v => `<td class="c">${esc(v)}</td>`).join('')}</tr>`).join('') +
-        `</tbody></table><div class="chart">${chart({ title:'Grafik Nilai - ' + t.nama, ...cfg, h: cfg.series.length > 1 ? 220 : 180 })}</div></div>`;
+        `</tbody></table><div class="chart">${chart({ title:'Grafik Nilai - ' + t.nama, ...cfg, h: cfg.series.length > 1 ? 260 : 180 })}</div>${ket ? `<div class="note">${ket}</div>` : ''}</div>`;
     });
   }
 

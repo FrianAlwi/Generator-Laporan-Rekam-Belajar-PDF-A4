@@ -271,7 +271,7 @@ function render(R) {
   }
 
   if (R.catatan) h += `<section class="block"><div class="catatan"><b>Catatan</b>\n${esc(R.catatan)}</div></section>`;
-  if (R.ttd) h += `<div class="ttd"><div><div class="hd">&nbsp;<br>${R.ttd.lKet.map(esc).join('<br>')}</div><div class="sp"></div><b>${esc(R.ttd.lNama)}</b></div>
+  if (R.ttd) h += `<div class="ttd"><div><div class="hd">${R.ttd.lKet.map(esc).join('<br>')}</div><div class="sp"></div><b>${esc(R.ttd.lNama)}</b></div>
     <div><div class="hd">${esc(R.ttd.rTgl)}<br>${R.ttd.rKet.map(esc).join('<br>')}</div><div class="sp"></div><b>${esc(R.ttd.rNama)}</b></div></div>`;
   h += `<div class="foot">${R.diproses ? `Rekam belajar ini diproses oleh sistem pada tanggal ${esc(R.diproses)}. ` : ''}Untuk informasi lebih lanjut, hubungi cabang tempat siswa terdaftar.</div>`;
   return { html: h, nama, nis };

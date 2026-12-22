@@ -161,6 +161,8 @@ function parse(html) {
 
 /* ---------------- SINGKATAN (hanya untuk grafik) ---------------- */
 const SINGKATAN = [
+  [/ilmu pengetahuan.*saintek|saintek.*ilmu pengetahuan/i, 'LIP Saintek'],
+  [/ilmu pengetahuan.*soshum|soshum.*ilmu pengetahuan/i, 'LIP Soshum'],
   [/penalaran umum/i, 'PU'],
   [/pemahaman umum/i, 'PPU'],
   [/bacaan/i, 'PBM'],
@@ -259,7 +261,8 @@ function render(R) {
       if (multiComp) cfg = { cats: t.comps.map(singkat), series: t.rows.map((r, i) => ({ name: shortDate(r.tgl), color: PALETTE[i % PALETTE.length], vals: r.vals })) };
       else cfg = { cats: t.rows.map(r => shortDate(r.tgl)), series: [{ vals: t.rows.map(r => r.vals[0] ?? null), colors: t.rows.map((_, i) => PALETTE[i % PALETTE.length]) }] };
       if (multiComp && t.rows.length === 1) cfg.series[0].colors = t.comps.map((_, i) => PALETTE[i % PALETTE.length]);
-      const ket = multiComp ? t.comps.filter(c => singkat(c) !== c).map(c => `<b>${singkat(c)}</b> = ${esc(c)}`).join(' • ') : '';
+      const adaLIP = t.comps.some(c => /^LIP/.test(singkat(c)));
+      const ket = multiComp ? t.comps.filter(c => singkat(c) !== c && !(adaLIP && /^LBI/.test(singkat(c)))).map(c => `<b>${singkat(c)}</b> = ${esc(c)}`).join(' • ') : '';
       h += `<div class="block"><h3>${esc(t.nama)}</h3><table class="data${t.comps.length > 5 ? ' wide' : ''}"><thead><tr><th class="c" style="width:7mm">No</th><th>Dilaporkan Pada</th>` +
         (t.comps.length ? t.comps.map(c => `<th class="c">${esc(c)}</th>`).join('') : '<th class="c">Nilai</th>') + `</tr></thead><tbody>` +
         t.rows.map((r, i) => `<tr><td class="c">${i+1}</td><td>${esc(r.tgl)}</td>${r.raw.map(v => `<td class="c">${esc(v)}</td>`).join('')}</tr>`).join('') +
